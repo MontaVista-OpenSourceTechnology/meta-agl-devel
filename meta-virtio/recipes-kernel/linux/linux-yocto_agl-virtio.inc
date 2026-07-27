@@ -6,4 +6,5 @@ AGL_KCONFIG_FRAGMENTS += " \
     virtio_can.cfg \
     virtio_input.cfg \
     virtio_sound.cfg \
+    virtio_rtc.cfg \
 "
