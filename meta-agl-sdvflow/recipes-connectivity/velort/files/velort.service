@@ -1,0 +1,10 @@
+[Unit]
+Description=VeloRT MQTT broker
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/velort start --conf /etc/velort/velort.conf
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

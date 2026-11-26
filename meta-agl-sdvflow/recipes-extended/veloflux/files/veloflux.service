@@ -1,0 +1,13 @@
+[Unit]
+Description=VeloFlux stream processing engine
+After=network.target
+
+[Service]
+StateDirectory=veloflux
+ExecStart=/usr/bin/veloflux --data-dir /var/lib/veloflux
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
