@@ -1,0 +1,5 @@
+HOMEPAGE = "https://github.com/yoriito/kura"
+LICENSE = "Apache-2.0"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=e23fadd6ceef8c618fc1c65191d846fa"
+SRC_URI = "gitsm://github.com/yoriito/kura.git;protocol=https;branch=main"
+SRCREV = "3489f0ba019b59eb6160090000be2644f1d1ef2d"

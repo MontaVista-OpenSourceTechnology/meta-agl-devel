@@ -1,0 +1,19 @@
+From: JaylinYu <jaylin@emqx.io>
+Subject: [PATCH] common: Include the header declaring uint32_t
+
+The time-based filter uses fixed-width integers in its interface.
+
+Upstream-Status: Pending
+Signed-off-by: JaylinYu <jaylin@emqx.io>
+---
+--- a/common/databroker/filter/timebased_filter.h
++++ b/common/databroker/filter/timebased_filter.h
+@@ -18,6 +18,8 @@
+
+ #ifndef YORIITO_VEHICLE_API_UTILITY_INC_DATABROKER_FILTER_TIMEBASED_FILTER_H_
+ #define YORIITO_VEHICLE_API_UTILITY_INC_DATABROKER_FILTER_TIMEBASED_FILTER_H_
++
++#include <cstdint>
+
+ /**
+  * @ingroup common

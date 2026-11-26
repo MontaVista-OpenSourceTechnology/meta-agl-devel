@@ -1,0 +1,12 @@
+[Unit]
+Description=Auto-initialize VeloFlux Demo Stream and Pipeline
+After=veloflux.service velort.service kura.service
+Requires=veloflux.service velort.service kura.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/veloflux-demo-init.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

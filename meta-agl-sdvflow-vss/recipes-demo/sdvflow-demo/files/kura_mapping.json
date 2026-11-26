@@ -1,0 +1,6 @@
+{
+  "speed": {
+    "path": "Vehicle.Speed",
+    "data_type": "float32"
+  }
+}
