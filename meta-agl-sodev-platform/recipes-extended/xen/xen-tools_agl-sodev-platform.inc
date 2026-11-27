@@ -23,6 +23,12 @@ do_install:append() {
     fi
 }
 
+# There are no Perl or Python scripts in the base package, which only
+# contains some configuration files at this point, so remove the
+# dependencies to avoid wasting space.  The split out packages all
+# seem to require what the require, so this should not affect them.
+RDEPENDS:${PN}:remove = "perl python3-core"
+
 FILES:${PN}-devd += "${systemd_system_unitdir}/xendriverdomain.service.d/"
 
 FILES:${PN}-flask += "/boot/xenpolicy-${XEN_REL}*"

@@ -150,6 +150,14 @@ DOM0_FILES_IN_BOOT ??= "0"
 # this can be changed.
 DOM0_FILES_IN_BOOT:x86-64 = "1"
 
+# Option for indicating that dom0 uses an initramfs image.
+# This should really only be used when a Linux dom0 has no disk
+# access, and the dom boot artifacts should be added to its initramfs.
+# No partition will be created for dom0 when this is set, and at
+# present having a dom0 initramfs that still uses the dom boot
+# partition is not supported.
+DOM0_INITRAMFS ??= "0"
+
 # Directory to install dom files under in the target filesystem
 # (either "dom boot" or root partition depending on configuration).
 # The default is to install them in the top directory.
@@ -173,6 +181,8 @@ DOMU_IMAGES ??= ""
 #
 
 # We require Xen to be built and deployed before building an image
+# Note that this assumes that Xen will be built in the default BitBake
+# configuration, not in a different multiconfig.
 do_image_wic[depends] += "xen:do_deploy"
 
 def handle_image_dep(d, image):
@@ -204,7 +214,7 @@ python __anonymous() {
     d.setVar('WKS_FULL_PATH', os.path.join(d.getVar('WORKDIR'), 'agl-xen-image-generated.wks'))
 
     # Hook up do_rootfs variable dependencies
-    d.appendVarFlag('do_rootfs', 'vardeps', ' DOM0_IMAGE DOMD_IMAGE DOMU_IMAGES DOM_FILES_DIR')
+    d.appendVarFlag('do_rootfs', 'vardeps', ' DOM0_IMAGE DOMD_IMAGE DOMU_IMAGES DOM_FILES_DIR DOM0_INITRAMFS')
 
     if d.getVar('DOM0_FILES_IN_BOOT') == '0':
         # Remove kernel from boot partition to save space and avoid confusion.
@@ -219,6 +229,8 @@ python __anonymous() {
                     image_files_new = ' '.join([image_files_new, file])
             if image_files_new:
                 d.setVar('IMAGE_BOOT_FILES', image_files_new)
+    if d.getVar('DOM0_INITRAMFS') == '1':
+        d.appendVarFlag('do_image_wic', 'depends', ' %s:do_dom0_install_dom_files' % d.getVar('PN'))
 }
 
 #
@@ -234,6 +246,7 @@ def init_wks_file(src_filename, dst_file):
     except IOError:
         bb.fatal('Could not read %s' % src_filename)
 
+
 def update_wks_file(dst_file, image_file, part_size, part_label):
     try:
         part_cmd = 'part --source rawcopy --sourceparams="file=' + image_file + '"'
@@ -245,6 +258,23 @@ def update_wks_file(dst_file, image_file, part_size, part_label):
     except IOError:
         bb.fatal('Could not write to %s' % dst_file.name)
 
+
+def get_dom_machine(d, target, default_name):
+    mc = ''
+    image = target
+    if ":" in target:
+        (mc, image) = target.split(':')
+
+    dom_machine = d.getVar('MACHINE') or ''
+    if mc:
+        if (default_name == 'dom0') or (default_name == 'domd'):
+            dom_machine = d.getVar('DOM_MACHINE_' + image) or d.getVar('MACHINE')
+        else:
+            dom_machine = d.getVar('DOM_MACHINE_' + image) or d.getVar('DOMU_MACHINE')
+
+    return dom_machine
+
+
 def install_guest_artifacts(d, target, default_name, dst_wks_file, dom_images_file, install_boot_files = True):
     import shutil
 
@@ -255,22 +285,18 @@ def install_guest_artifacts(d, target, default_name, dst_wks_file, dom_images_fi
 
     deploy_dir = d.getVar('DEPLOY_DIR_IMAGE')
     src_dir = deploy_dir
-    dom_machine = d.getVar('MACHINE')
+    dom_machine = get_dom_machine(d, target, default_name)
+
     if mc:
-        if default_name == 'domd':
-            dom_machine = d.getVar('DOM_MACHINE_' + image) or d.getVar('MACHINE')
-        else:
-            dom_machine = d.getVar('DOM_MACHINE_' + image) or d.getVar('DOMU_MACHINE')
         src_dir = os.path.join(d.getVar('TOPDIR'), 'tmp-' + mc, 'deploy', 'images', dom_machine)
 
     # Override source dir for externally built images
-    external_dir = d.getVar('DOM_EXTERNAL_DIR_' + image) or ""
+    external_dir = d.getVar('DOM_EXTERNAL_DIR_' + image) or ''
     if external_dir:
         if not os.path.isdir(external_dir):
             bb.fatal('External directory %s does not exist' % external_dir)
         else:
             bb.note('Using external directory %s for %s' % (external_dir, image))
-
         src_dir = external_dir
 
     kernel_default = d.getVar('KERNEL_IMAGETYPE') + '-' + dom_machine + '.bin'
@@ -278,7 +304,7 @@ def install_guest_artifacts(d, target, default_name, dst_wks_file, dom_images_fi
     files = ' '.join([kernel, (d.getVar('DOM_EXTRA_FILES_' + image) or "")])
 
     if install_boot_files:
-        # Install domain files into rootfs
+        # Install domain files into dom boot rootfs
         name = d.getVar('DOM_NAME_' + image) or default_name
         subdir = d.getVar('DOM_FILES_DIR') or ''
         bb.note("DOM_FILES_DIR = %s" % subdir)
@@ -287,13 +313,17 @@ def install_guest_artifacts(d, target, default_name, dst_wks_file, dom_images_fi
         for f in files.split():
             shutil.copy(os.path.join(src_dir, f), dst_dir)
     elif mc or external_dir:
-        # Need to copy domain files to DEPLOYDIR_IMAGE for wic boot partition plugins
+        # Need to copy domain files to DEPLOY_DIR_IMAGE for wic boot partition plugins
         bb.utils.mkdirhier(deploy_dir)
         for f in files.split():
             shutil.copy(os.path.join(src_dir, f), deploy_dir)
 
     # Link domain image into DEPLOY_DIR_IMAGE for wic
-    image_file = os.path.join(src_dir, image + '-' + dom_machine + (d.getVar('IMAGE_NAME_SUFFIX') or '') + '.ext4')
+    dom0_initramfs = (default_name == 'dom0') and (d.getVar('DOM0_INITRAMFS') == '1')
+    image_suffix = '.ext4'
+    if dom0_initramfs:
+        image_suffix = '.cpio.gz'
+    image_file = os.path.join(src_dir, image + '-' + dom_machine + (d.getVar('IMAGE_NAME_SUFFIX') or '') + image_suffix)
     image_file_override = d.getVar('DOM_IMAGE_' + image) or ''
     if image_file_override:
         if not os.path.isabs(image_file_override):
@@ -314,12 +344,18 @@ def install_guest_artifacts(d, target, default_name, dst_wks_file, dom_images_fi
             src_file = os.path.realpath(image_file)
         if os.path.exists(dst_file):
             os.remove(dst_file)
-        bb.note("Linking %s" % src_file)
-        oe.path.copyhardlink(src_file, dst_file)
+        if not dom0_initramfs:
+            bb.note("Linking %s" % src_file)
+            oe.path.copyhardlink(src_file, dst_file)
+        else:
+            # The image needs to be a copy, as it may be modified
+            bb.note("Copying %s" % src_file)
+            shutil.copy(src_file, dst_file)
         dom_images_file.write(dst_file + '\n')
 
-    # Write domain partition to wks file
-    update_wks_file(dst_wks_file, os.path.basename(image_file), d.getVar('DOM_SIZE_' + image) or '', d.getVar('DOM_LABEL_' + image) or '')
+    if not dom0_initramfs:
+        # Write domain partition to wks file
+        update_wks_file(dst_wks_file, os.path.basename(image_file), d.getVar('DOM_SIZE_' + image) or '', d.getVar('DOM_LABEL_' + image) or '')
 
 
 # Override to avoid any package installation.
@@ -362,6 +398,42 @@ def populate_guest_artifacts(d):
     dst_wks_file.close()
     dom_images_file.close()
 
+
+# Install dom files into a dom0 initramfs
+fakeroot python do_dom0_install_dom_files() {
+    import subprocess
+
+    dom0 = d.getVar('DOM0_IMAGE') or ''
+    if not dom0:
+        bb.fatal('Expected DOM0_IMAGE to be set')
+
+    mc = ''
+    image = dom0
+    if ":" in dom0:
+        (mc, image) = dom0.split(':')
+
+    # Assume initramfs image is in DEPLOY_DIR_IMAGE from populate_guest_artifacts
+    deploy_dir = d.getVar('DEPLOY_DIR_IMAGE')
+    dom_machine = get_dom_machine(d, dom0, 'dom0')
+    image_file = os.path.join(deploy_dir, image + '-' + dom_machine + (d.getVar('IMAGE_NAME_SUFFIX') or '') + '.cpio.gz')
+
+    workdir = d.getVar('WORKDIR')
+    workfile = os.path.join(workdir, image + '.cpio')
+    # Decompress original initramfs .cpio.gz into a temporary file
+    cmd = 'gunzip -c %s > %s' % (image_file, workfile)
+    subprocess.check_call(cmd, shell=True)
+    # Append dom boot artifacts
+    cmd = 'cd %s && find . | sort | cpio --reproducible -oA -H newc -F %s' % (d.getVar('IMAGE_ROOTFS'), workfile)
+    subprocess.check_call(cmd, shell=True)
+    # Write out new compressed initramfs image
+    bb.note("Writing updated %s" % image_file)
+    cmd = 'gzip -f -9 -n -c --rsyncable %s > %s' % (workfile, image_file)
+    subprocess.check_call(cmd, shell=True)
+}
+
+addtask do_dom0_install_dom_files
+
+do_dom0_install_dom_files[depends] += "${PN}:do_rootfs"
 
 python do_dom_image_clean () {
     if d.getVar('DOM_IMAGES_CLEAN') == '1':

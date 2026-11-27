@@ -12,9 +12,10 @@
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
-# dom0 uses a full defconfig to force building a generic aarch64 kernel
+# If building in the default multiconfig, for now assume building for dom0,
+# which uses a full defconfig to force building a generic aarch64 kernel.
 SRC_URI:append:agl-xen-default = " file://defconfig"
-AGL_KCONFIG_FRAGMENTS_HARDWARE = ""
+AGL_KCONFIG_FRAGMENTS_HARDWARE:agl-xen-default = ""
 SRC_URI:remove:agl-xen-default = "file://sparrow_hawk.cfg"
 
 # Port Xen patch from v6.1.102/rcar-6.0.0.rc5-xt on xen-troops/linux

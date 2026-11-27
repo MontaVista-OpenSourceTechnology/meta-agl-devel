@@ -1,6 +1,6 @@
-# ATM this Sparrow-Hawk specific until we have more platforms that use
-# a similar Linux DomD setup
-BBMULTICONFIG = "agl-xen-domd agl-xen-domu"
+# ATM this is Sparrow-Hawk specific until we have more platforms that use
+# a similar Linux Dom0+DomD setup
+BBMULTICONFIG = "agl-xen-dom0 agl-xen-domd agl-xen-domu"
 
 # ATM only the 6.12 kernel has the required Xen-Troops patches
 PREFERRED_VERSION_linux-renesas:sparrow-hawk = "6.12%"
